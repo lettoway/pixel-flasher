@@ -1,0 +1,67 @@
+name: CI & Windows Standalone EXE Build
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python scripts
+        run: |
+          python -m py_compile paths.py main.py server.py flash_stock.py update_images.py device_names.py ai_assist.py
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check JS syntax
+        run: |
+          node --check config.js
+          node --check flash_engine.js
+          node --check app.js
+
+  build-exe:
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+      - name: Build PixelFlasher.exe
+        run: pyinstaller --clean --noconfirm PixelFlasher.spec
+      - name: Generate SHA-256 manifest
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Path dist/PixelFlasher.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  PixelFlasher.exe" | Out-File -FilePath dist/PixelFlasher.exe.sha256 -Encoding utf8
+          Write-Host "PixelFlasher.exe SHA-256: $hash"
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelFlasher-Windows-x64
+          path: |
+            dist/PixelFlasher.exe
+            dist/PixelFlasher.exe.sha256
+      - name: Publish GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/PixelFlasher.exe
+            dist/PixelFlasher.exe.sha256

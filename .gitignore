@@ -1,0 +1,35 @@
+# PyInstaller 构建产物与虚拟环境
+build/
+dist/
+.venv_build/
+
+# 大体积系统镜像与解压缓存
+images/*.zip
+images/*.zip.*
+images/*.sig
+images/*.sig.*
+images/*.img
+images/_stock_extract/
+images/_extracted_boot/
+images/history.json
+images/*-stock-table.json
+images/manifest.json
+
+# 运行时工具与状态文件
+vendor/
+health.txt
+schedule.json
+ai_suggestion.json
+ai_suggestion.json.done
+stock_override.json
+device_names_extra.json
+原厂手动下载.txt
+
+# 备份与临时文件
+*.bak-*
+*.part
+*.tmp
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>内网 Pixel 刷机台</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>📱 内网 Pixel 刷机台</h1>
+  <p class="subtitle">GrapheneOS ↔ 原厂 Android 双向刷机 · WebUSB + 命令行 双引擎</p>
+  <p class="subtitle" style="margin-top:6px;font-size:12.5px;opacity:.85">流程：①连接设备 → ②选系统 → ③解锁 → ④干跑预检+命令行刷机 → 重启验证 →（可选）⑤验证系统后上锁 / Root 修补。</p>
+</header>
+
+<main>
+  <!-- 环境自检横幅 -->
+  <section id="envBanner" class="banner hidden"></section>
+
+  <!-- 本地镜像状态与更新面板 -->
+  <section class="card" id="statusCard" style="padding:16px 20px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <div style="font-size:14px;font-weight:700;color:var(--text)">📦 本地镜像仓库与自动更新 <span id="statusUpdated" style="font-weight:400;font-size:12.5px;color:var(--muted)"></span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button id="refreshStatusBtn" class="btn" style="padding:6px 12px;font-size:13px;margin:0">↻ 刷新状态</button>
+        <button id="updateNowBtn" class="btn btn-primary" style="padding:6px 14px;font-size:13px;margin:0">⬇️ 立即检查并更新镜像</button>
+      </div>
+    </div>
+    <div id="statusBody" style="margin-top:10px;font-size:13px;color:var(--muted)">读取中…</div>
+
+    <!-- 机型订阅列表管理（可视化维护 devices.txt）-->
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <div style="font-size:13px;color:var(--muted)">📱 已订阅维护的机型（自动保存至 <code>devices.txt</code>）：</div>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer">
+          <input type="checkbox" id="devAutoChk" style="width:14px;height:14px">
+          <span>全系自动探测（<code>auto</code>，自动收录 GrapheneOS 支持的所有 Pixel）</span>
+        </label>
+      </div>
+      <div id="devChipsWrap" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <select id="devAddSelect" class="select" style="margin:0;padding:6px 10px;font-size:13px;max-width:260px">
+          <option value="">选择或添加 Pixel 机型…</option>
+        </select>
+        <input type="text" id="devCustomInput" placeholder="或直接输代号如 caiman" style="background:var(--bg2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;width:165px">
+        <button id="devAddBtn" class="btn" style="padding:6px 12px;font-size:13px;margin:0">➕ 添加机型</button>
+      </div>
+    </div>
+
+    <!-- 自定义定时自动更新计划任务 -->
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:8px">
+        ⏰ 自动更新计划任务：<b id="schedStateText" style="color:var(--text)">查询中…</b>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="schedFreqSel" class="select" style="margin:0;padding:6px 10px;font-size:13px">
+          <option value="WEEKLY">每周定时</option>
+          <option value="DAILY">每天定时</option>
+          <option value="ONLOGON">每次登录系统时（推荐笔记本）</option>
+        </select>
+        <select id="schedDaySel" class="select" style="margin:0;padding:6px 10px;font-size:13px">
+          <option value="MON">周一</option>
+          <option value="TUE">周二</option>
+          <option value="WED">周三</option>
+          <option value="THU">周四</option>
+          <option value="FRI">周五</option>
+          <option value="SAT">周六</option>
+          <option value="SUN" selected>周日</option>
+        </select>
+        <input type="time" id="schedTimeInput" value="03:00" style="background:var(--bg2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:13px">
+        <button id="schedEnableBtn" class="btn btn-primary" style="padding:6px 12px;font-size:12.5px;margin:0">✅ 保存并开启</button>
+        <button id="schedDisableBtn" class="btn" style="padding:6px 12px;font-size:12.5px;margin:0">🛑 关闭任务</button>
+      </div>
+
+      <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12.5px;color:var(--muted);cursor:pointer">
+        <input type="checkbox" id="forceUpdateChk" style="width:14px;height:14px">
+        <span>发现官网有新版时，自动下载并覆盖本地旧镜像（不勾选则保留现有旧镜像，仅补齐缺失文件；定时任务同步生效）</span>
+      </label>
+
+      <div id="updateProgressWrap" class="hidden" style="margin-top:8px;font-size:12.5px;color:var(--accent)"></div>
+
+      <details class="guide" style="margin:10px 0 0">
+        <summary>💡 机型维护与定时更新说明（点此查看）</summary>
+        <ol>
+          <li><b>机型列表自动维护</b>：连接新 Pixel 时若不在订阅列表中，设备栏会提示一键加入；每次检查更新时也会从 AOSP 与 Google 原厂页双源自动收录新发布 Pixel 的代号映射。</li>
+          <li><b>「立即检查并更新镜像」</b>：联网下载已订阅机型的最新 <b>GrapheneOS</b> 与 <b>Google 原厂</b>镜像及 <code>platform-tools</code>，自动校验 <b>SHA-256</b> 与 <b>Ed25519 官方签名</b>。</li>
+          <li><b>「自动更新计划任务」</b>：台式机可选「每周/每天」指定时间；经常关机或休眠的笔记本推荐选<b>「每次登录系统时」</b>，登录桌面 1 分钟后在后台静默检查更新。</li>
+        </ol>
+      </details>
+    </div>
+  </section>
+
+  <!-- 步骤 1：连接设备 -->
+  <section class="card">
+    <h2><span class="step">1</span> 连接设备</h2>
+    <p class="hint">手机先进入 <b>Fastboot 模式</b>（关机后，同时按住「音量减 + 电源」直到看到 FASTBOOT MODE 字样），再用数据线连到这台电脑。</p>
+    <p class="hint">✅ 连接与解锁通过浏览器 WebUSB 直连，<b>无需手动配置环境变量</b>；第 4/5 步命令行刷机与系统验证所需的 <code>fastboot</code>/<code>adb</code> 会由后台自动下载到 <code>vendor/</code> 目录。</p>
+    <button id="connectBtn" class="btn btn-primary">🔌 连接 Pixel</button>
+    <div id="deviceInfo" class="device-info hidden"></div>
+    <details class="guide" id="connTrouble">
+      <summary>连不上 / 弹框里没有设备？点这里排错（含 Windows 驱动）</summary>
+      <ol>
+        <li><b>确认浏览器</b>：用 Chrome / Edge（Firefox、Safari 不支持 WebUSB）；不要用无痕/隐私模式。</li>
+        <li><b>确认手机状态</b>：屏幕必须是 FASTBOOT MODE（不是正常开机、不是 Recovery）。</li>
+        <li><b>换线换口</b>：用原装 USB-C 线；直插电脑后部/笔记本机身接口，不要用前面板或 USB Hub（坏线/Hub 是最常见原因）。</li>
+        <li><b>Windows 驱动（重点）</b>：Win10/11 多数自带通用驱动，不用装。若仍识别不到（或报 Failed to claim interface）：
+          <br>· 设置 → Windows 更新 → 高级选项 → 可选更新，安装名为「Android Bootloader Interface」的驱动；
+          <br>· 或用 Zadig 工具给 fastboot 接口装 WinUSB 驱动。（驱动必须手动装，网页/脚本都代劳不了。）</li>
+        <li><b>还不行</b>：拔掉重插、换个 USB 口、重启浏览器再试；设备管理器里看是否有带感叹号的未知设备。</li>
+      </ol>
+    </details>
+  </section>
+
+  <!-- 步骤 2：选择要刷的系统 -->
+  <section class="card">
+    <h2><span class="step">2</span> 选择要刷入的系统</h2>
+    <div class="os-choices">
+      <label class="os-choice">
+        <input type="radio" name="os" value="grapheneos" checked>
+        <div class="os-card">
+          <div class="os-icon">🛡️</div>
+          <div class="os-name">GrapheneOS</div>
+          <div class="os-desc">隐私/安全强化系统</div>
+        </div>
+      </label>
+      <label class="os-choice">
+        <input type="radio" name="os" value="stock">
+        <div class="os-card">
+          <div class="os-icon">🤖</div>
+          <div class="os-name">原厂 Android</div>
+          <div class="os-desc">Google 官方 Factory 镜像</div>
+        </div>
+      </label>
+    </div>
+    <div id="stockWarn" class="banner ok hidden" style="margin-top:12px">
+      🖥️ <b>刷原厂 Android 说明</b><br>
+      请用下方 <b>「命令行刷机」</b>刷原厂（已实测可靠，含 4GB product 大分区）。<br>
+      流程：先点「释放设备」断开 WebUSB → 查看干跑预检全绿 → 点命令行刷机 → 刷完在手机上选 Start 重启。<br>
+      <small>★ 回原厂若要上锁：务必先让原厂系统<b>完整启动一次</b>再上锁（见第 5 步说明），否则 verified boot 校验失败会变砖。</small>
+    </div>
+    <div id="gosOfficialTip" class="banner ok hidden" style="margin-top:12px">
+      ℹ️ <b>刷 GrapheneOS 的说明</b><br>
+      GrapheneOS install 包用浏览器 WebUSB 刷不了（大分区限制），请用下方
+      <b>「🖥️ 命令行刷机」</b>按钮（会自动识别 GrapheneOS 包、刷 avb_custom_key）。<br>
+      <small>流程：先「释放设备」断开 WebUSB → 查看干跑预检全绿 → 点命令行刷机。</small>
+    </div>
+    <div id="stockPickWrap" class="hidden" style="margin-top:12px">
+      <label style="font-size:14px;color:var(--muted)">原厂版本：</label>
+      <select id="stockVer" class="select"></select>
+    </div>
+    <div id="imageStatus" class="image-status"></div>
+    <div id="manualWrap" class="hidden manual-wrap">
+      <p class="hint" style="margin-bottom:8px">⚠️ 自动下载和本地清单都没找到镜像。你可以直接把手里的 factory 镜像 .zip 选进来（仅限 2GB 以下小包；4GB 原厂大包请直接放入 <code>images/</code> 后点下方命令行刷机）：</p>
+      <input type="file" id="manualFile" accept=".zip">
+    </div>
+  </section>
+
+  <!-- 签名校验（可选） -->
+  <section class="card" id="verifyCard" style="display:none">
+    <h2>🔏 签名校验（可选，GrapheneOS）</h2>
+    <p class="hint">SHA-256 已自动校验完整性。若要验证是否真为 GrapheneOS 官方签名，把下面命令复制到终端跑一次（需将 .zip 与 .sig 下载到同一目录）：</p>
+    <pre id="verifyCmd" class="log" style="max-height:none"></pre>
+    <button id="copyCmd" class="btn">📋 复制命令</button>
+  </section>
+
+  <!-- 步骤 3：Bootloader 解锁向导 -->
+  <section class="card">
+    <h2><span class="step">3</span> 解锁 Bootloader</h2>
+    <div id="unlockState" class="image-status"></div>
+    <details class="guide">
+      <summary>① 先在手机系统里开启 OEM 解锁（必做一次，软件代劳不了）</summary>
+      <ol>
+        <li>手机先正常开机进系统（联网）。</li>
+        <li>设置 → 关于手机 → 连点 7 下「版本号」开启开发者选项。</li>
+        <li>设置 → 系统 → 开发者选项 → 打开「OEM 解锁」开关（灰色不可点表示被运营商锁定）。</li>
+        <li>然后关机，按「音量减+电源」进 Fastboot 模式，插线，回本页点上面「连接 Pixel」。</li>
+      </ol>
+    </details>
+    <p class="hint">② 上面开好后点这里解锁。<b>解锁会清空全部数据</b>。点后看手机屏幕：用音量键选 <b>Unlock the bootloader</b>，电源键确认。</p>
+    <button id="unlockBtn" class="btn" disabled>🔓 解锁 Bootloader</button>
+  </section>
+
+  <!-- 步骤 4：刷入 -->
+  <section class="card">
+    <h2><span class="step">4</span> 刷入系统</h2>
+    <p class="hint">确认上面已选好系统、Bootloader 已解锁后再开始。中途<b>不要拔线、不要断电</b>。</p>
+    <button id="flashBtn" class="btn btn-danger" disabled>⚡ WebUSB 刷入（实验性；原厂/GrapheneOS 请用下方命令行刷机）</button>
+
+    <div id="cliStockWrap" class="cli-box">
+      <div class="cli-title">🖥️ 命令行刷机（推荐，支持多设备隔离 / 干跑预检 / Dirty Flash）</div>
+      <p class="hint" style="margin-top:0">用本地 fastboot.exe 刷，彻底避开浏览器对大文件的限制。<br>
+      <b>点刷机前，若之前点过「连接 Pixel」，请先点「释放设备」断开网页的 WebUSB 占用</b>。</p>
+
+      <!-- 聚合干跑预检清单 -->
+      <div class="pf-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span style="font-size:13.5px;font-weight:700">🛡️ 刷机前干跑预检（Pre-flight Report）</span>
+          <button id="preflightBtn" class="btn" style="padding:4px 10px;font-size:12px;margin:0">🔍 完整哈希预检</button>
+        </div>
+        <div id="preflightList"></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0">
+        <div>
+          <label style="font-size:13.5px;color:var(--muted)">目标设备（多设备隔离）：</label>
+          <select id="cliSerialSelect" class="select" style="max-width:100%">
+            <option value="">自动（单台设备直连）</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:13.5px;color:var(--muted)">镜像包选择：</label>
+          <select id="cliZipSelect" class="select" style="max-width:100%">
+            <option value="">自动匹配（按当前所选系统与连接机型）</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 保留数据升级（Dirty Flash）选项 -->
+      <div style="margin:10px 0 14px;padding:10px 12px;background:var(--bg2);border-radius:10px;border:1px solid var(--line-soft)">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px;font-weight:600">
+          <input type="checkbox" id="keepDataChk" style="width:16px;height:16px">
+          <span>保留用户数据升级（Dirty Flash，跳过擦除 userdata）</span>
+        </label>
+        <div id="keepDataHint" style="font-size:12.5px;color:var(--muted);margin-top:4px">
+          默认清空全部数据（最安全，跨系统刷机必选）；仅同系统版本升级时可勾选此项保留用户数据。
+        </div>
+      </div>
+
+      <button id="releaseUsbBtn" class="btn">🔌 释放设备（断开 WebUSB）</button>
+      <button id="cliProbeBtn" class="btn">🔎 命令行探测设备</button>
+      <button id="cliFlashBtn" class="btn btn-danger">🖥️ 命令行刷机</button>
+      <div class="progress-wrap hidden" id="cliProgressWrap" style="margin-top:12px">
+        <div class="progress-bar"><div id="cliProgressFill"></div></div>
+        <div id="cliProgressText"></div>
+      </div>
+    </div>
+    <div class="progress-wrap hidden" id="progressWrap">
+      <div class="progress-bar"><div id="progressFill"></div></div>
+      <div id="progressText"></div>
+    </div>
+  </section>
+
+  <!-- 步骤 5：验证系统 + 重新上锁 -->
+  <section class="card">
+    <h2><span class="step">5</span> 验证系统 &amp; 重新上锁（可选）</h2>
+    <p class="hint">刷完 <b>务必先让手机重启进系统</b>，用下面按钮读一下系统信息确认一切正常，<b>验证通过后才允许上锁</b>（没验证就上锁极易变砖）。</p>
+
+    <details class="guide">
+      <summary>① 怎么开启「USB 调试」（验证系统要用，开一次即可）</summary>
+      <ol>
+        <li>手机正常开机进系统后：设置 → 关于手机 → 连续点 7 次「版本号」，开启开发者选项。</li>
+        <li>设置 → 系统 → 开发者选项（GrapheneOS 在 设置 → 系统 → 开发者选项）→ 打开「USB 调试」。</li>
+        <li>用数据线连电脑，手机会弹「允许 USB 调试？」→ 勾选「始终允许这台计算机」→ 点「允许」。</li>
+        <li>然后回来点下面「验证系统」。</li>
+      </ol>
+    </details>
+
+    <details class="guide">
+      <summary>② 上锁正确流程（想上锁必看，顺序错会变砖/corrupt）</summary>
+      <ol>
+        <li><b>上锁不是必须的</b>：解锁状态（开机有橙/黄色提示）下系统完全能正常用。上锁只是提升安全性、让部分强校验 App（银行/Google Pay）可用。</li>
+        <li><b>上锁前提：系统必须「完整成功启动过一次」</b>。刷完一定要先在手机上选 Start 进系统、转一圈，再回来。</li>
+        <li><b>如果你之前刷失败过很多次</b>（设备可能残留 eio 状态，上锁后 corrupt）：先<b>刷一次原厂并开机进系统</b>清除 eio，再刷 GrapheneOS 并开机，然后才上锁。</li>
+        <li>确认系统正常后，<b>先点下面「验证系统」读到版本</b> → 上锁按钮才会解锁 → 再上锁。上锁后看手机屏幕用音量/电源键确认。</li>
+        <li>GrapheneOS 上锁成功后，开机提示会变成<b>黄色</b>（正常，表示已上锁+自定义key）；若变<b>红色 corrupt 起不来</b>，按第 3 条清 eio 重来。</li>
+        <li><b>刷「原厂」后若要上锁</b>：本工具刷原厂时已自动擦除残留的自定义 AVB key（否则上锁必变砖）。原厂上锁成功后是<b>绿色</b>正常态。</li>
+      </ol>
+    </details>
+    <button id="verifyBtn" class="btn btn-primary">🔍 验证系统（读取版本信息）</button>
+    <div id="verifyResult" class="image-status"></div>
+
+    <div style="margin-top:14px">
+      <p class="hint" style="margin:0 0 8px"><b>上锁</b>（验证通过后才可用）：上锁会再次清空数据。点后<b>看手机屏幕</b>用音量键选 Lock、电源键确认。<span class="warn">⚠️ 必须先验证系统正常，否则变砖。</span></p>
+      <button id="cliLockBtn" class="btn" disabled>🔒 命令行上锁（推荐）</button>
+      <button id="lockBtn" class="btn" disabled>🔒 WebUSB 上锁</button>
+      <div class="progress-wrap hidden" id="lockProgressWrap">
+        <div id="lockProgressText" class="image-status"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 高级扩展：Magisk / KernelSU Root 修补助手 & 刷机历史快照 -->
+  <section class="card">
+    <h2>🧩 高级工具箱（Root 修补 &amp; 历史快照）</h2>
+
+    <details class="guide" style="margin-bottom:12px">
+      <summary>① Magisk / KernelSU 自动修补 init_boot.img 助手（需保持 Bootloader 解锁，切勿上锁）</summary>
+      <p class="hint" style="margin:8px 0 12px">自动从本地镜像包提取 <code>init_boot.img</code> 并推送到手机 <code>/sdcard/Download/</code>；在手机端用 Magisk / KernelSU 修补生成 <code>*patched*.img</code> 后，点右侧按钮自动拉回并刷入。</p>
+      <div style="margin-bottom:10px">
+        <label style="font-size:13px;color:var(--muted)">目标引导分区：</label>
+        <select id="rootPartSelect" class="select">
+          <option value="init_boot">init_boot（Pixel 7 及更新机型默认）</option>
+          <option value="boot">boot（Pixel 6 系列及旧机型）</option>
+        </select>
+      </div>
+      <button id="rootExtractPushBtn" class="btn">📤 1. 提取并推送原版镜像到手机</button>
+      <button id="rootFlashPatchedBtn" class="btn btn-primary">⚡ 2. 拉取修补镜像并刷入</button>
+      <div id="rootStatus" class="image-status"></div>
+    </details>
+
+    <details class="guide" open>
+      <summary>② 历史刷机记录与回滚快照（images/history.json）</summary>
+      <div id="historyBody" style="margin-top:10px">读取中…</div>
+    </details>
+  </section>
+
+  <!-- 日志 -->
+  <section class="card">
+    <h2>📋 运行日志</h2>
+    <pre id="log" class="log"></pre>
+  </section>
+</main>
+
+<footer>
+  <p>双引擎：浏览器 WebUSB（<a href="https://github.com/kdrag0n/fastboot.js" target="_blank" rel="noopener">fastboot.js</a>）负责连接/解锁，命令行 Google platform-tools（fastboot/adb）负责刷机/预检/Root修补/上锁。仅供个人设备，刷机有风险、数据会清空，请先备份。</p>
+</footer>
+
+<script src="config.js"></script>
+<script src="flash_engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

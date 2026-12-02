@@ -1,0 +1,5 @@
+放置本地备用镜像的目录（官网连不上时用）。
+下载好的 factory 镜像 zip 直接放这里（不要解压），文件名和 config.js 里写的一致：
+  Pixel 7a 示例：
+    - lynx-grapheneos-factory.zip
+    - lynx-stock-factory.zip
